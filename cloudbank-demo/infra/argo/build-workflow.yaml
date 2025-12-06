@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: build-ingestion-service-
+  namespace: argo
+spec:
+  entrypoint: build-and-push
+  volumes:
+    - name: docker-config
+      secret:
+        secretName: docker-config # You must create this secret with your registry credentials
+  
+  templates:
+  - name: build-and-push
+    container:
+      image: gcr.io/kaniko-project/executor:latest
+      args:
+      - "--context=git://github.com/YOUR_USERNAME/cloudbank-demo.git#refs/heads/main"
+      - "--context-sub-path=backend/ingestion"
+      - "--destination=ghcr.io/YOUR_USERNAME/cloudbank-demo/transfer-ingestion:latest"
+      volumeMounts:
+        - name: docker-config
+          mountPath: /kaniko/.docker/

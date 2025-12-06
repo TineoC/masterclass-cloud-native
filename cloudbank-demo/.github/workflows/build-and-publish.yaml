@@ -1,0 +1,52 @@
+name: Build and Publish
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Ingestion Service
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/ingestion
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/transfer-ingestion:latest
+
+      - name: Build and push Processor Service
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/processor
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/transaction-processor:latest
+
+      - name: Build and push Frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/banking-frontend:latest
