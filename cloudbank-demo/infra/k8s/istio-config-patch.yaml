@@ -1,0 +1,19 @@
+# Istio Mesh Config Patch for External Authorization (OAuth2 Proxy)
+# You MUST apply this configuration to your Istio Mesh (via IstioOperator or MeshConfig ConfigMap)
+# for the "action: CUSTOM" AuthorizationPolicy to work.
+
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+metadata:
+  name: istio-control-plane
+  namespace: istio-system
+spec:
+  meshConfig:
+    extensionProviders:
+    - name: "oauth2-proxy"
+      envoyExtAuthzHttp:
+        service: "oauth2-proxy.default.svc.cluster.local"
+        port: "80"
+        includeRequestHeadersInCheck: ["cookie", "authorization"]
+        headersToUpstreamOnAllow: ["authorization", "x-auth-request-user", "x-auth-request-email", "x-auth-request-access-token"]
+        headersToDownstreamOnDeny: ["content-type", "set-cookie"]

@@ -15,6 +15,7 @@ spec:
       labels:
         app: banking-frontend
     spec:
+      serviceAccountName: banking-frontend
       containers:
       - name: frontend
         image: banking-frontend:latest

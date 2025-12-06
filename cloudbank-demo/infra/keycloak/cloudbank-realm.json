@@ -1,0 +1,68 @@
+{
+    "id": "cloudbank",
+    "realm": "cloudbank",
+    "enabled": true,
+    "sslRequired": "none",
+    "registrationAllowed": false,
+    "loginWithEmailAllowed": true,
+    "duplicateEmailsAllowed": false,
+    "resetPasswordAllowed": true,
+    "editUsernameAllowed": false,
+    "bruteForceProtected": true,
+    "identityProviders": [
+        {
+            "alias": "google",
+            "providerId": "google",
+            "enabled": true,
+            "trustEmail": true,
+            "storeToken": false,
+            "addReadTokenRoleOnCreate": false,
+            "authenticateByDefault": false,
+            "linkOnly": false,
+            "firstBrokerLoginFlowAlias": "first broker login",
+            "config": {
+                "clientId": "${GOOGLE_CLIENT_ID}",
+                "clientSecret": "${GOOGLE_CLIENT_SECRET}",
+                "defaultScope": "openid profile email",
+                "hostedDomain": "",
+                "useJwksUrl": "true"
+            }
+        }
+    ],
+    "clients": [
+        {
+            "clientId": "cloudbank-frontend",
+            "name": "CloudBank Frontend",
+            "enabled": true,
+            "publicClient": false,
+            "secret": "cloudbank-secret-2024",
+            "directAccessGrantsEnabled": false,
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "serviceAccountsEnabled": false,
+            "redirectUris": [
+                "http://localhost:4180/oauth2/callback"
+            ],
+            "webOrigins": [
+                "http://localhost:4180"
+            ],
+            "protocol": "openid-connect",
+            "attributes": {
+                "pkce.code.challenge.method": "S256"
+            }
+        }
+    ],
+    "roles": {
+        "realm": [
+            {
+                "name": "user",
+                "description": "Standard user role",
+                "composite": false,
+                "clientRole": false
+            }
+        ]
+    },
+    "defaultRoles": [
+        "user"
+    ]
+}

@@ -15,6 +15,7 @@ spec:
       labels:
         app: transfer-ingestion
     spec:
+      serviceAccountName: transfer-ingestion
       containers:
       - name: ingestion
         image: transfer-ingestion:latest # ImagePullPolicy will be Never/IfNotPresent for local Kind

@@ -1,64 +1,63 @@
-# CloudBank P2P Demo
+# CloudBank P2P Demo (Ambient + Gateway API)
 
-This is a demonstration of an Event-Driven Architecture for a banking application using Go, React, Kafka, Istio, and Kubernetes.
+A microservices demo running on **Istio Ambient Mesh**, configured with **Kubernetes Gateway API**, and secured by **Keycloak** (managed by Crossplane).
 
 ## Architecture
 
-1.  **Frontend**: React + Vite application.
-2.  **Gateway**: Istio Ingress Gateway routing traffic.
-3.  **Ingestion Service**: Go microservice that validates requests and publishes to Kafka.
-4.  **Message Broker**: Kafka (Bitnami).
-5.  **Processor Service**: Go microservice that consumes from Kafka and simulates transaction processing.
+*   **Service Mesh**: Istio Ambient (No sidecars! Uses `ztunnel` per node).
+*   **Ingress**: Kubernetes Gateway API (`Gateway` + `HTTPRoute`).
+*   **Identity**: Keycloak (deployed via Operator, configured via Crossplane).
+*   **Messaging**: Kafka.
+*   **Services**: Frontend (React), Ingestion (Go), Processor (Go), Account (Go), Validation (Go).
 
-## Prerequisites
+## Requirements
+*   Docker
+*   Kind
+*   Helm
+*   Kubectl
 
-- Docker
-- Kind (`brew install kind`)
-- Kubectl (`brew install kubectl`)
-- Helm (`brew install helm`)
+## Quick Start
 
-## Quick Start (Local)
-
-1.  Navigate to the project directory:
-    ```bash
-    cd cloudbank-demo
-    ```
-
-2.  Run the setup script:
+1.  **Setup**:
     ```bash
     ./infra/setup-local.sh
     ```
-    This script will:
-    - Create a Kind cluster.
-    - Install Istio, Kafka, and Argo Workflows.
-    - Build Docker images locally.
-    - Load images into the Kind cluster.
-    - Deploy all services.
+    *Note: This setup installs OLM, Keycloak Operator, and Crossplane. It may take a few minutes.*
 
-3.  Access the application:
-    - Open [http://localhost](http://localhost) in your browser.
-    - You should see the CloudBank P2P interface.
-    - Send a transfer. You should see "Transfer Queued!".
-
-4.  Verify the event flow:
-    - Check the logs of the processor service:
+2.  **Verify Ambient Mode**:
+    Check that your pods do **not** have sidecars (1/1 containers), but are part of the mesh.
     ```bash
-    kubectl logs -l app=transaction-processor -f
+    kubectl get pods -n default
     ```
-    - You should see messages like: `PROCESSING TRANSACTION: Moving 50.00 USD from acc_123_bob to acc_456_alice`
+    Verify `ztunnel` is running in `istio-system`.
+    ```bash
+    kubectl get pods -n istio-system -l app=ztunnel
+    ```
 
-## CI/CD
+3.  **mTLS Verification**:
+    Since we are in Ambient mode, mTLS is handled by ztunnel. You can verify traffic is encrypted by checking ztunnel logs or using `istioctl`.
+    ```bash
+    # Check ztunnel logs for connection info
+    kubectl logs -n istio-system -l app=ztunnel | grep "connection"
+    ```
 
-- **GitHub Actions**: A workflow is defined in `.github/workflows/build-and-publish.yaml` to build and push images to GHCR on push to main.
-- **Argo Workflows**: An example workflow to build images inside the cluster is in `infra/argo/build-workflow.yaml`.
+4.  **Keycloak & Crossplane**:
+    *   Keycloak is running in `default`.
+    *   Crossplane has provisioned a `Realm` (cloudbank) and `Client` (cloudbank-web).
+    *   Check status:
+        ```bash
+        kubectl get realm,client
+        ```
 
-## Troubleshooting
+5.  **Access App**:
+    *   http://localhost (Frontend)
+    *   http://localhost/api/v1/transfers (Backend)
 
-- If the frontend doesn't load, check the Istio Gateway status:
-  ```bash
-  kubectl get pods -n istio-system
-  ```
-- If transfers aren't processing, check Kafka:
-  ```bash
-  kubectl get pods -l app.kubernetes.io/name=kafka
-  ```
+## Components
+
+| Component | Tech | Description |
+|-----------|------|-------------|
+| **Mesh** | Istio Ambient | Sidecar-less mTLS and observability. |
+| **API Gateway** | K8s Gateway API | Modern standard for routing. |
+| **Auth Provider** | Keycloak | OIDC/OAuth2 server. |
+| **IaC** | Crossplane | Manages Keycloak resources via K8s CRDs. |

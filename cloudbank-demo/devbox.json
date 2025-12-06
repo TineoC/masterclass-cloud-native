@@ -1,0 +1,20 @@
+{
+    "packages": [
+        "go@latest",
+        "nodejs@latest",
+        "kind@latest",
+        "kubectl@latest",
+        "helm@latest",
+        "podman@latest",
+        "docker-compose@latest"
+    ],
+    "shell": {
+        "init_hook": [
+            "echo 'Welcome to CloudBank Demo Devbox!'",
+            "export KIND_EXPERIMENTAL_PROVIDER=podman"
+        ],
+        "scripts": {
+            "setup": "bash infra/setup-local.sh"
+        }
+    }
+}

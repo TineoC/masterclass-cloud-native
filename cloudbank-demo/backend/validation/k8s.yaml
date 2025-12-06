@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: validation-service
+  namespace: default
+  labels:
+    app: validation-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: validation-service
+  template:
+    metadata:
+      labels:
+        app: validation-service
+    spec:
+      containers:
+      - name: validation
+        image: validation-service:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8082
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: validation-service
+  namespace: default
+spec:
+  selector:
+    app: validation-service
+  ports:
+  - port: 8082
+    targetPort: 8082
