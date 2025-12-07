@@ -1,4 +1,3 @@
-import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './AuthContext';
@@ -6,7 +5,7 @@ import Login from './Login';
 import { vi } from 'vitest';
 
 // Mock fetch
-global.fetch = vi.fn();
+window.fetch = vi.fn();
 
 const renderWithRouter = (ui: React.ReactElement) => {
   return render(
@@ -32,7 +31,7 @@ describe('Login Component', () => {
 
   it('handles successful login', async () => {
     // Mock API response
-    (global.fetch as any).mockResolvedValueOnce({
+    (window.fetch as any).mockResolvedValueOnce({
       ok: true,
       json: async () => ({ user_id: '123', token: 'fake-token' }),
     });
@@ -44,18 +43,18 @@ describe('Login Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /login/i }));
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/v1/auth/login', expect.any(Object));
+      expect(window.fetch).toHaveBeenCalledWith('/api/v1/auth/login', expect.any(Object));
     });
   });
 
   it('handles login failure', async () => {
     // Mock API failure
-    (global.fetch as any).mockResolvedValueOnce({
+    (window.fetch as any).mockResolvedValueOnce({
       ok: false,
     });
-    
+
     // Mock alert
-    const alertMock = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const alertMock = vi.spyOn(window, 'alert').mockImplementation(() => { });
 
     renderWithRouter(<Login />);
 
