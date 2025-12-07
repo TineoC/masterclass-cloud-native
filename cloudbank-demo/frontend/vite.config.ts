@@ -7,4 +7,20 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  server: {
+    host: true,
+    port: 5173,
+    hmr: {
+      clientPort: 3000,
+    },
+    watch: {
+      usePolling: true,
+    },
+  },
+  // @ts-expect-error - vitest config is not typed in vite's defineConfig
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: './src/setupTests.ts',
+  },
 })
