@@ -9,9 +9,12 @@ export interface Transaction {
 }
 
 export interface Balance {
+    id: string; // added for compat
     currency: string;
     amount: number;
     symbol: string;
+    active: boolean;
+    iban?: string;
 }
 
 export interface Beneficiary {
@@ -29,9 +32,8 @@ const MOCK_BENEFICIARIES: Beneficiary[] = [
 ];
 
 const MOCK_BALANCES: Balance[] = [
-    { currency: 'USD', amount: 12450.50, symbol: '$' },
-    { currency: 'EUR', amount: 4320.00, symbol: '€' },
-    { currency: 'DOP', amount: 85000.25, symbol: 'RD$' }
+    { id: 'acc-mock-1', currency: 'USD', amount: 5000.00, symbol: '$', active: true, iban: 'DO28CLBK0001000100015000' },
+    { id: 'acc-mock-2', currency: 'DOP', amount: 25000.00, symbol: 'RD$', active: true, iban: 'DO28CLBK0001000100011200' }
 ];
 
 const MOCK_TRANSACTIONS: Transaction[] = [
