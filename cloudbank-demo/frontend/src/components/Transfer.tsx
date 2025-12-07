@@ -51,14 +51,14 @@ export const Transfer: React.FC = () => {
 
         if (res.success) {
             setStatus('success');
-            setMsg(res.message);
+            setMsg(res.message || '');
             setTimeout(() => {
                 setStatus('idle');
                 setFormData({ ...formData, amount: '', note: '' }); // Keep beneficiary selected
             }, 3000);
         } else {
             setStatus('error');
-            setMsg(res.message);
+            setMsg(res.message || 'Transfer failed');
         }
     };
 
@@ -90,7 +90,7 @@ export const Transfer: React.FC = () => {
                 setBeneficiaries([...beneficiaries, res.beneficiary]);
                 // Auto select the new one if currency matches
                 if (formData.currency === res.beneficiary.currency) {
-                    setFormData({ ...formData, to_account: res.beneficiary.account_id });
+                    setFormData({ ...formData, to_account: res.beneficiary.account_number });
                 }
             }
             setTimeout(() => {
@@ -140,7 +140,7 @@ export const Transfer: React.FC = () => {
                         <div>
                             <div>
                                 <div className="flex justify-between items-center mb-2">
-                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Recipient</label>
+                                    <label htmlFor="recipient-select" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Recipient</label>
                                     <div className="flex gap-2">
                                         <button
                                             type="button"
@@ -156,14 +156,15 @@ export const Transfer: React.FC = () => {
                                 </div>
 
                                 <select
+                                    id="recipient-select"
                                     value={formData.to_account}
                                     onChange={e => setFormData({ ...formData, to_account: e.target.value })}
                                     className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
                                 >
                                     <option value="">Select a beneficiary...</option>
                                     {filteredBeneficiaries.map(ben => (
-                                        <option key={ben.id} value={ben.account_id}>
-                                            {ben.name} ({ben.account_id})
+                                        <option key={ben.id} value={ben.account_number}>
+                                            {ben.name} ({ben.account_number})
                                         </option>
                                     ))}
                                 </select>
