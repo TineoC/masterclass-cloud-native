@@ -83,7 +83,7 @@ services:
       keycloak-db:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'" ]
+      test: [ "CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -94,9 +94,13 @@ services:
   validation:
     build:
       context: ./backend/validation
-      dockerfile: Containerfile
+      dockerfile: ../Containerfile.dev
+    environment:
+      - PORT=8082
     ports:
       - "8082:8082"
+    volumes:
+      - ./backend/validation:/app
     healthcheck:
       test: [ "CMD-SHELL", "nc -z localhost 8082 || exit 1" ]
       interval: 10s
@@ -107,7 +111,7 @@ services:
   account:
     build:
       context: ./backend/account
-      dockerfile: Containerfile
+      dockerfile: ../Containerfile.dev
     environment:
       - DB_HOST=postgres
       - DB_USER=cloudbank
@@ -116,6 +120,8 @@ services:
       - PORT=8081
     ports:
       - "8081:8081"
+    volumes:
+      - ./backend/account:/app
     depends_on:
       postgres:
         condition: service_healthy
@@ -129,14 +135,19 @@ services:
   ingestion:
     build:
       context: ./backend/ingestion
-      dockerfile: Containerfile
+      dockerfile: ../Containerfile.dev
     environment:
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - KAFKA_TOPIC=p2p-transfers
       - VALIDATION_SERVICE_URL=http://validation:8082/validate
       - ACCOUNT_SERVICE_URL=http://account:8081/api/v1
+      - PORT=8080
+      - CGO_ENABLED=1
+      - GOFLAGS="-tags=musl,dynamic"
     ports:
       - "8080:8080"
+    volumes:
+      - ./backend/ingestion:/app
     restart: on-failure
     depends_on:
       kafka:
@@ -155,10 +166,16 @@ services:
   processor:
     build:
       context: ./backend/processor
-      dockerfile: Containerfile
+      dockerfile: ../Containerfile.dev
     environment:
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - KAFKA_TOPIC=p2p-transfers
+      - DB_HOST=postgres
+      - DB_USER=cloudbank
+      - DB_PASSWORD=password
+      - DB_NAME=cloudbank
+    volumes:
+      - ./backend/processor:/app
     restart: on-failure
     depends_on:
       kafka:
@@ -193,7 +210,9 @@ services:
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
       - OAUTH2_PROXY_REDIRECT_URL=http://localhost:4180/oauth2/callback
+      - OAUTH2_PROXY_SCOPE=openid email profile
     depends_on:
+
       keycloak:
         condition: service_healthy
       nginx:
@@ -207,14 +226,12 @@ services:
       - "3000:5173"
     volumes:
       # Mount source code for hot reload
-      - ./frontend/src:/app/src:ro
-      - ./frontend/public:/app/public:ro
-      - ./frontend/index.html:/app/index.html:ro
-      - ./frontend/vite.config.ts:/app/vite.config.ts:ro
-      - ./frontend/tsconfig.json:/app/tsconfig.json:ro
-      - ./frontend/tsconfig.app.json:/app/tsconfig.app.json:ro
-      # Preserve node_modules from container
-      - /app/node_modules
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/tsconfig.app.json:/app/tsconfig.app.json
     environment:
       - VITE_API_BASE_URL=http://localhost:8888
     depends_on:

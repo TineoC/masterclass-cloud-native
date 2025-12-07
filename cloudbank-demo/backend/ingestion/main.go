@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/confluentinc/confluent-kafka-go/kafka"
 )
@@ -109,6 +110,62 @@ func transferHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Validation Failed: Currencies must match", 400)
 		return
 	}
+
+	// 3.5 Validate Destination Account Status (Active Check)
+	// LOGIC:
+	// A) If Internal IBAN (contains "CLBK"), check via ?iban=
+	// B) If External IBAN (starts with "DO" but no "CLBK"), Allow (Mock Inter-bank)
+	// C) Else (Account ID), check via ?id=
+
+	isInternal := true
+	lookupParam := "id=" + req.ToAccount
+	
+	if strings.Contains(req.ToAccount, "CLBK") {
+		// Internal IBAN
+		lookupParam = "iban=" + req.ToAccount
+	} else if strings.HasPrefix(req.ToAccount, "DO") {
+		// External IBAN - Mock Success
+		isInternal = false
+	}
+
+	if isInternal {
+		accountServiceURL := os.Getenv("ACCOUNT_SERVICE_URL")
+		if accountServiceURL == "" {
+			accountServiceURL = "http://account:8081/api/v1"
+		}
+		// Fetch account details to check if active
+		resp, err := http.Get(accountServiceURL + "/accounts?" + lookupParam)
+		if err != nil {
+			log.Printf("Account service error: %v", err)
+			http.Error(w, "System Error: Could not verify account status", 500)
+			return
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode == 404 {
+			http.Error(w, "Destination account not found", 400)
+			return
+		} else if resp.StatusCode != 200 {
+			http.Error(w, "Error checking account status", 500)
+			return
+		}
+
+		var acc struct {
+			Active bool `json:"active"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&acc); err != nil {
+			log.Printf("Error decoding account response: %v", err)
+			http.Error(w, "System Error: Invalid account response", 500)
+			return
+		}
+
+		if !acc.Active {
+			http.Error(w, "Destination account is disabled and cannot receive funds", 400)
+			return
+		}
+	}
+
+
 
 	// 4. Serialize for Kafka
 	msgBytes, _ := json.Marshal(req)
