@@ -102,7 +102,7 @@ services:
     volumes:
       - ./backend/validation:/app
     healthcheck:
-      test: [ "CMD-SHELL", "nc -z localhost 8082 || exit 1" ]
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8082/ready || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -126,7 +126,7 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD-SHELL", "nc -z localhost 8081 || exit 1" ]
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8081/ready || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -137,7 +137,7 @@ services:
       context: ./backend/ingestion
       dockerfile: ../Containerfile.dev
     environment:
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - KAFKA_TOPIC=p2p-transfers
       - VALIDATION_SERVICE_URL=http://validation:8082/validate
       - ACCOUNT_SERVICE_URL=http://account:8081/api/v1
@@ -157,7 +157,7 @@ services:
       account:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD-SHELL", "nc -z localhost 8080 || exit 1" ]
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/ready || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -168,12 +168,14 @@ services:
       context: ./backend/processor
       dockerfile: ../Containerfile.dev
     environment:
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - KAFKA_TOPIC=p2p-transfers
       - DB_HOST=postgres
       - DB_USER=cloudbank
       - DB_PASSWORD=password
       - DB_NAME=cloudbank
+      - CGO_ENABLED=1
+      - GOFLAGS="-tags=musl,dynamic"
     volumes:
       - ./backend/processor:/app
     restart: on-failure
@@ -182,6 +184,12 @@ services:
         condition: service_healthy
       ingestion:
         condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/ready || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # --- FRONTEND & PROXY ---
 
@@ -192,9 +200,12 @@ services:
     volumes:
       - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - frontend
-      - account
-      - ingestion
+      frontend:
+        condition: service_healthy
+      account:
+        condition: service_healthy
+      ingestion:
+        condition: service_healthy
 
   oauth2-proxy:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.5.1
@@ -237,6 +248,12 @@ services:
     depends_on:
       - account
       - ingestion
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:5173 || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
 volumes:
   pgdata:

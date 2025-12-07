@@ -97,53 +97,53 @@ func initDB() {
 }
 
 func createTables() {
-	query := `
-	CREATE TABLE IF NOT EXISTS users (
-		id TEXT PRIMARY KEY,
-		username TEXT UNIQUE,
-		password TEXT
-	);
-	CREATE TABLE IF NOT EXISTS accounts (
-		id TEXT PRIMARY KEY,
-		user_id TEXT,
-		type TEXT,
-		currency TEXT,
-		balance DECIMAL,
-		active BOOLEAN DEFAULT TRUE,
-		iban TEXT
-	);
-	-- Migration for existing environments
-	ALTER TABLE accounts ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
-	ALTER TABLE accounts ADD COLUMN IF NOT EXISTS iban TEXT;
-	
-	DO $$ BEGIN
-		ALTER TABLE accounts ADD CONSTRAINT accounts_iban_key UNIQUE (iban);
-	EXCEPTION
-		WHEN duplicate_object THEN null;
-	END $$;
+	queries := []string{
+		`CREATE TABLE IF NOT EXISTS users (
+			id TEXT PRIMARY KEY,
+			username TEXT UNIQUE,
+			password TEXT
+		);`,
+		`CREATE TABLE IF NOT EXISTS accounts (
+			id TEXT PRIMARY KEY,
+			user_id TEXT,
+			type TEXT,
+			currency TEXT,
+			balance DECIMAL,
+			active BOOLEAN DEFAULT TRUE,
+			iban TEXT
+		);`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS iban TEXT;`,
+		`DO $$ BEGIN
+			ALTER TABLE accounts ADD CONSTRAINT accounts_iban_key UNIQUE (iban);
+		EXCEPTION
+			WHEN duplicate_object THEN null;
+		END $$;`,
+		`CREATE TABLE IF NOT EXISTS beneficiaries (
+			id TEXT PRIMARY KEY,
+			user_id TEXT,
+			name TEXT,
+			account_number TEXT,
+			currency TEXT,
+			active BOOLEAN DEFAULT TRUE
+		);`,
+		`CREATE TABLE IF NOT EXISTS transactions (
+			id TEXT PRIMARY KEY,
+			account_id TEXT,
+			description TEXT,
+			amount DECIMAL,
+			currency TEXT,
+			date TEXT,
+			type TEXT,
+			status TEXT
+		);`,
+	}
 
-	CREATE TABLE IF NOT EXISTS beneficiaries (
-		id TEXT PRIMARY KEY,
-		user_id TEXT,
-		name TEXT,
-		account_number TEXT,
-		currency TEXT,
-		active BOOLEAN DEFAULT TRUE
-	);
-	CREATE TABLE IF NOT EXISTS transactions (
-		id TEXT PRIMARY KEY,
-		account_id TEXT,
-		description TEXT,
-		amount DECIMAL,
-		currency TEXT,
-		date TEXT,
-		type TEXT,
-		status TEXT
-	);
-	`
-	_, err := db.Exec(query)
-	if err != nil {
-		log.Printf("Error creating tables: %v", err)
+	for _, query := range queries {
+		_, err := db.Exec(query)
+		if err != nil {
+			log.Printf("Error executing query: %s\nError: %v", query, err)
+		}
 	}
 }
 
@@ -479,6 +479,24 @@ func main() {
 	http.HandleFunc("/api/v1/beneficiaries", beneficiariesHandler)
 	http.HandleFunc("/api/v1/transactions", transactionHandler)
 	http.HandleFunc("/api/v1/system/currencies", currenciesHandler)
+	
+	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
+
+	http.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		if db == nil {
+			http.Error(w, "Database not initialized", http.StatusServiceUnavailable)
+			return
+		}
+		if err := db.Ping(); err != nil {
+			http.Error(w, "Database not reachable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
 	
 	port := os.Getenv("PORT")
 	if port == "" {

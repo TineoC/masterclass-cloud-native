@@ -75,6 +75,8 @@ func processMessage(value []byte) (*TransferRequest, error) {
 	return &req, nil
 }
 
+var consumer *kafka.Consumer
+
 func main() {
 	kafkaBootstrapServers := os.Getenv("KAFKA_BOOTSTRAP_SERVERS")
 	if kafkaBootstrapServers == "" {
@@ -86,7 +88,8 @@ func main() {
 	}
 	groupID := "transaction-processors"
 
-	c, err := kafka.NewConsumer(&kafka.ConfigMap{
+	var err error
+	consumer, err = kafka.NewConsumer(&kafka.ConfigMap{
 		"bootstrap.servers": kafkaBootstrapServers,
 		"group.id":          groupID,
 		"auto.offset.reset": "earliest",
@@ -96,12 +99,40 @@ func main() {
 		log.Fatalf("Failed to create consumer: %s", err)
 	}
 
-	err = c.SubscribeTopics([]string{topic}, nil)
+	err = consumer.SubscribeTopics([]string{topic}, nil)
 	if err != nil {
 		log.Fatalf("Failed to subscribe to topic: %s", err)
 	}
 
 	log.Printf("Processor Service Started. Listening on %s...", topic)
+
+	// Start Health Check Server
+	go func() {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("OK"))
+		})
+		mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+			if consumer == nil {
+				http.Error(w, "Kafka consumer not initialized", http.StatusServiceUnavailable)
+				return
+			}
+			// Check Kafka connection (timeout 5s)
+			_, err := consumer.GetMetadata(nil, false, 5000)
+			if err != nil {
+				log.Printf("Readiness check failed: %v", err)
+				http.Error(w, "Kafka not reachable", http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("OK"))
+		})
+		log.Println("Starting Health Server on :8080")
+		if err := http.ListenAndServe(":8080", mux); err != nil {
+			log.Printf("Health server failed: %v", err)
+		}
+	}()
 
 	sigchan := make(chan os.Signal, 1)
 	signal.Notify(sigchan, syscall.SIGINT, syscall.SIGTERM)
@@ -113,7 +144,7 @@ func main() {
 			log.Printf("Caught signal %v: terminating", sig)
 			run = false
 		default:
-			ev := c.Poll(100)
+			ev := consumer.Poll(100)
 			if ev == nil {
 				continue
 			}
@@ -130,5 +161,5 @@ func main() {
 		}
 	}
 
-	c.Close()
+	consumer.Close()
 }

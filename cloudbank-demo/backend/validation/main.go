@@ -58,6 +58,14 @@ func validateHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	http.HandleFunc("/validate", validateHandler)
+	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
+	http.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
 	
 	port := "8082"
 	log.Printf("Validation Service listening on port %s", port)

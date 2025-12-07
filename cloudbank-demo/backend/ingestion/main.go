@@ -198,6 +198,22 @@ func main() {
 		w.Write([]byte("OK"))
 	})
 
+	http.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		if producer == nil {
+			http.Error(w, "Kafka producer not initialized", http.StatusServiceUnavailable)
+			return
+		}
+		// Check Kafka connection (timeout 5s)
+		_, err := producer.GetMetadata(nil, false, 5000)
+		if err != nil {
+			log.Printf("Readiness check failed: %v", err)
+			http.Error(w, "Kafka not reachable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK"))
+	})
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
