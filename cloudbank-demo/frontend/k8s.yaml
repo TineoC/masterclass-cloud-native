@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: banking-frontend
-  namespace: default
+  namespace: ns-frontend
   labels:
     app: banking-frontend
 spec:
@@ -17,20 +17,27 @@ spec:
     spec:
       serviceAccountName: banking-frontend
       containers:
-      - name: frontend
-        image: banking-frontend:latest
-        imagePullPolicy: IfNotPresent
-        ports:
-        - containerPort: 80
+        - name: frontend
+          image: banking-frontend:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: 32Mi
+              cpu: "25m"
+            limits:
+              memory: 64Mi
+              cpu: "100m"
+          ports:
+            - containerPort: 8080
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: banking-frontend
-  namespace: default
+  namespace: ns-frontend
 spec:
   selector:
     app: banking-frontend
   ports:
-  - port: 80
-    targetPort: 80
+    - port: 80
+      targetPort: 8080

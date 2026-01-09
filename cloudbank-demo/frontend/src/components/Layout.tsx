@@ -26,17 +26,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             document.documentElement.classList.add('dark');
         }
 
-        // Fetch user info for profile
-        fetch('/oauth2/userinfo')
-            .then(res => {
-                if (!res.ok) throw new Error(`UserInfo request failed: ${res.status}`);
-                return res.json();
-            })
-            .then(data => {
-                setUser(data);
-            })
-            .catch(err => console.error('Failed to fetch user info:', err));
-
+        // Set mock user (OAuth removed in simplified demo)
+        setUser({ email: 'demo@cloudbank.local' });
 
     }, []);
 
@@ -113,10 +104,10 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                                 View Profile
                             </button>
                             <button
-                                onClick={() => window.location.href = '/oauth2/sign_out'}
+                                onClick={() => console.log('Logout (disabled in simplified demo)')}
                                 className="w-full text-left px-4 py-2 text-sm hover:bg-red-50 dark:hover:bg-red-900/20 text-red-600 dark:text-red-400"
                             >
-                                Logout
+                                Logout (Disabled)
                             </button>
                         </div>
                     )}
@@ -186,11 +177,11 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                         </div>
                     </div>
                     <button
-                        onClick={() => window.location.href = '/oauth2/sign_out'}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600/10 text-red-400 hover:bg-red-600/20 hover:text-red-300 transition-colors text-sm font-medium"
+                        onClick={() => console.log('Logout (disabled in simplified demo)')}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600/10 text-red-400 hover:bg-red-600/20 hover:text-red-300 transition-colors text-sm font-medium opacity-50 cursor-not-allowed"
                     >
                         <span>🚪</span>
-                        Logout
+                        Logout (Disabled)
                     </button>
                 </div>
             </aside>

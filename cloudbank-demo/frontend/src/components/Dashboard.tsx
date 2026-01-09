@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { getBalances, getAllowedCurrencies, type Balance } from '../services/api';
-import { requestQueue } from '../services/queue';
 import { Modal } from './Modal';
 
 export const Dashboard: React.FC = () => {
@@ -15,9 +14,6 @@ export const Dashboard: React.FC = () => {
     const [isCreating, setIsCreating] = useState(false);
     const [creationError, setCreationError] = useState<string | null>(null);
 
-    // Queue State
-    const [pendingRequests, setPendingRequests] = useState(0);
-
     useEffect(() => {
         // Initial Data Load
         Promise.all([
@@ -28,16 +24,6 @@ export const Dashboard: React.FC = () => {
             setAllowedCurrencies(currData);
             setLoading(false);
         });
-
-        // Queue Subscription
-        const unsubscribe = requestQueue.subscribe(() => {
-            setPendingRequests(requestQueue.getItems().length);
-        });
-
-        // Initial queue check
-        setPendingRequests(requestQueue.getItems().length);
-
-        return () => unsubscribe();
     }, []);
 
     const handleOpenNewAccount = () => {
@@ -61,17 +47,10 @@ export const Dashboard: React.FC = () => {
                 setIsModalOpen(false);
                 setLoading(true);
 
-                // If offline, we might want to manually optimistic update here or just refetch.
-                // Refetching while offline returns cached data. 
-                // Since this demo relies on "optimistic" behavior deeply, let's just refetch.
                 const { getBalances } = await import('../services/api');
                 const data = await getBalances();
                 setBalances(data);
                 setLoading(false);
-
-                if (result.offline) {
-                    // Maybe show toast "Account creation queued"
-                }
             } else {
                 setCreationError(result.message || 'Failed to create account');
             }
@@ -132,15 +111,6 @@ export const Dashboard: React.FC = () => {
 
     return (
         <div className="animate-fade-in relative">
-            {pendingRequests > 0 && (
-                <div className="bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 px-4 py-2 rounded-lg mb-6 flex items-center gap-2 animate-pulse">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span className="text-sm font-medium">Offline Mode: {pendingRequests} request{pendingRequests > 1 ? 's' : ''} queued for sync.</span>
-                </div>
-            )}
-
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
                 <h2 className="text-2xl font-bold dark:text-white">Account Overview</h2>
 

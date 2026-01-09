@@ -7,11 +7,7 @@ import * as api from '../services/api';
 vi.mock('../services/api', () => ({
     getBalances: vi.fn(),
     getAllowedCurrencies: vi.fn(),
-    toggleAccountStatus: vi.fn(),
-    requestQueue: {
-        subscribe: vi.fn(() => () => { }),
-        getItems: vi.fn(() => [])
-    }
+    toggleAccountStatus: vi.fn()
 }));
 
 describe('Dashboard Component', () => {
@@ -41,7 +37,6 @@ describe('Dashboard Component', () => {
         await waitForElementToBeRemoved(() => screen.queryByText(/loading balances/i));
 
         // Check active accounts are visible
-        // Use findAllByText because 'USD' appears in the card AND the currency filter dropdown
         const usdElements = await screen.findAllByText(/USD/i);
         expect(usdElements.length).toBeGreaterThan(0);
 
@@ -72,9 +67,6 @@ describe('Dashboard Component', () => {
         await waitForElementToBeRemoved(() => screen.queryByText(/loading balances/i));
 
         // Filter to EUR
-        const currencySelect = screen.getAllByRole('combobox').find(e => (e as HTMLSelectElement).value === 'All') || screen.getAllByRole('combobox')[0];
-        // We know structure: 1st is Currency (options: All, USD...), 2nd is Type
-        // Let's rely on role order or finding by current value/label if possible, but Dashboard JSX uses bare selects
         const selects = screen.getAllByRole('combobox');
         const currencyDropdown = selects[0];
 
@@ -83,9 +75,7 @@ describe('Dashboard Component', () => {
         // EUR should be there
         expect((await screen.findAllByText(/EUR/i)).length).toBeGreaterThan(0);
 
-        // USD card text (not dropdown option) should be gone. 
-        // Note: USD still exists in the dropdown option. We need to check if the CARD is gone.
-        // The card has specific text like "$1,000.00"
+        // USD card text should be gone
         expect(screen.queryByText(/\$1,000\.00/)).not.toBeInTheDocument();
     });
 

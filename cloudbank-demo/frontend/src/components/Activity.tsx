@@ -49,7 +49,7 @@ export const Activity: React.FC = () => {
                                         </span>
                                     </td>
                                     <td className={`p-4 text-right font-bold ${tx.type === 'credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>
-                                        {tx.type === 'credit' ? '+' : '-'}{tx.amount.toFixed(2)} {tx.currency}
+                                        {tx.type === 'credit' ? '+' : '-'}{Math.abs(tx.amount).toFixed(2)} {tx.currency}
                                     </td>
                                 </tr>
                             ))}
