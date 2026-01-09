@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: default
+
+resources:
+  # Service Accounts
+  - service-accounts.yaml
+  
+  # Secrets
+  - secrets.yaml
+  
+  # Postgres
+  - postgres/postgres.yaml
+  
+  # Services
+  - services/account/account.yaml
+  - services/validation/validation.yaml
+  - services/transfer/transfer.yaml
+  - services/frontend/frontend.yaml
+  
+  # Headlamp (Kubernetes UI)
+  - headlamp/serviceaccount.yaml
+  - headlamp/clusterrolebinding.yaml
+  - headlamp/headlamp.yaml
+  - headlamp/ingress.yaml
+  
+  # Ingress
+  - ingress.yaml

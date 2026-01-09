@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pgbouncer-config
+  namespace: default
+data:
+  pgbouncer.ini: |
+    [databases]
+    * = host=127.0.0.1 port=5432
+
+    [pgbouncer]
+    listen_port = 6432
+    listen_addr = 0.0.0.0
+    auth_type = md5
+    auth_file = /etc/pgbouncer/userlist.txt
+    pool_mode = session
+    max_client_conn = 1000
+    default_pool_size = 20
+    admin_users = cloudbank
+  userlist.txt: |
+    "cloudbank" "md55b31df149ea1e224be674d8122d10452"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: default
+  labels:
+    app: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      serviceAccountName: postgres
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          args: ["postgres", "-c", "max_connections=500"]
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: cloudbank
+            - name: POSTGRES_PASSWORD
+              value: password
+            - name: POSTGRES_DB
+              value: cloudbank
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: trust
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: "100m"
+            limits:
+              memory: 1Gi
+              cpu: "500m"
+        - name: pgbouncer
+          image: pgbouncer/pgbouncer:latest
+          ports:
+            - containerPort: 6432
+          env:
+            - name: DATABASES_HOST
+              value: "127.0.0.1"
+            - name: DATABASES_PORT
+              value: "5432"
+            - name: DATABASES_USER
+              value: "cloudbank"
+            - name: DATABASES_PASSWORD
+              value: "password"
+            - name: DATABASES_DBNAME
+              value: "cloudbank"
+            - name: PGBOUNCER_LISTEN_PORT
+              value: "6432"
+            - name: PGBOUNCER_LISTEN_ADDR
+              value: "0.0.0.0"
+            - name: PGBOUNCER_AUTH_TYPE
+              value: "any"
+            - name: PGBOUNCER_POOL_MODE
+              value: "session"
+            - name: PGBOUNCER_MAX_CLIENT_CONN
+              value: "5000"
+            - name: PGBOUNCER_DEFAULT_POOL_SIZE
+              value: "20"
+            - name: PGBOUNCER_ADMIN_USERS
+              value: "cloudbank"
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: "100m"
+            limits:
+              memory: 256Mi
+              cpu: "200m"
+      volumes:
+        - name: pgbouncer-config
+          configMap:
+            name: pgbouncer-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: default
+  labels:
+    app: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 6432

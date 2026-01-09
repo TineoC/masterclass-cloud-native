@@ -1,0 +1,123 @@
+# Default values for cloudbank.
+
+image:
+  tag: latest
+  pullPolicy: IfNotPresent
+
+database:
+  host: postgres
+  user: cloudbank
+  password: password
+  name: cloudbank
+
+services:
+  account:
+    image: account-service
+    replicaCount: 1
+    type: NodePort
+    port: 8081
+    nodePort: 30081
+    hpa:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 50
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+
+  ingestion:
+    image: transfer-ingestion
+    replicaCount: 1
+    type: ClusterIP
+    port: 8080
+    hpa:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 50
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+    env:
+      KAFKA_BOOTSTRAP_SERVERS: "my-cluster-kafka-bootstrap:9092"
+      KAFKA_TOPIC: "p2p-transfers"
+      VALIDATION_SERVICE_URL: "http://validation-service:8082/validate"
+      ACCOUNT_SERVICE_URL: "http://account-service:8081/api/v1"
+
+  processor:
+    image: transaction-processor
+    replicaCount: 1
+    type: ClusterIP
+    port: 8080
+    hpa:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 50
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+    env:
+      KAFKA_BOOTSTRAP_SERVERS: "my-cluster-kafka-bootstrap:9092"
+      KAFKA_TOPIC: "p2p-transfers"
+      ACCOUNT_SERVICE_URL: "http://account-service:8081/api/v1/transactions"
+
+  validation:
+    image: validation-service
+    replicaCount: 1
+    type: ClusterIP
+    port: 8082
+    hpa:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 50
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+
+  frontend:
+    image: banking-frontend
+    replicaCount: 1
+    type: NodePort
+    port: 8080
+    nodePort: 30080
+    hpa:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 50
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+    env:
+      VITE_API_BASE_URL: "http://localhost:30080" # Frontend needs to know where to call? Typically relative or external IP.
+
+loadTest:
+  enabled: false
+  image: cloudbank-load-generator
+  tag: latest
+  concurrency: 20
+  duration: 300
+  targetUrl: "http://account-service:8081"

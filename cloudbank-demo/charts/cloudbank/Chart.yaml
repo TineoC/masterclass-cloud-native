@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cloudbank
+description: A Helm chart for the Cloudbank Demo with HPA and Load Testing
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

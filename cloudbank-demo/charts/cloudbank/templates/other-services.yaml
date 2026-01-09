@@ -1,0 +1,80 @@
+{{- range $svcName, $svcConfig := .Values.services }}
+{{- if and (ne $svcName "account") (ne $svcName "postgres") }} # Account has its own file
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cloudbank.fullname" $ }}-{{ $svcName }}
+  labels:
+    app: {{ $svcConfig.image }}
+    {{- include "cloudbank.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $svcConfig.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ $svcConfig.image }}
+      {{- include "cloudbank.selectorLabels" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: {{ $svcConfig.image }}
+        {{- include "cloudbank.selectorLabels" $ | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ $svcName }}
+          image: "{{ $svcConfig.image }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ $svcConfig.port }}
+          {{- if $svcConfig.env }}
+          env:
+            {{- range $key, $val := $svcConfig.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml $svcConfig.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svcConfig.image }} # Keeping the service name as the image name to match code expectations (e.g. transfer-ingestion)
+spec:
+  type: {{ $svcConfig.type }}
+  {{- if eq $svcConfig.type "NodePort" }}
+  ports:
+    - port: {{ $svcConfig.port }}
+      targetPort: {{ $svcConfig.port }}
+      nodePort: {{ $svcConfig.nodePort }}
+  {{- else }}
+  ports:
+    - port: {{ $svcConfig.port }}
+      targetPort: {{ $svcConfig.port }}
+  {{- end }}
+  selector:
+    app: {{ $svcConfig.image }}
+    {{- include "cloudbank.selectorLabels" $ | nindent 4 }}
+---
+{{- if $svcConfig.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $svcName }}-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "cloudbank.fullname" $ }}-{{ $svcName }}
+  minReplicas: {{ $svcConfig.hpa.minReplicas }}
+  maxReplicas: {{ $svcConfig.hpa.maxReplicas }}
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: {{ $svcConfig.hpa.targetCPUUtilizationPercentage }}
+{{- end }}
+---
+{{- end }}
+{{- end }}

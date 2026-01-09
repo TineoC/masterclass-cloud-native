@@ -1,0 +1,34 @@
+{{- if .Values.loadTest.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "cloudbank.fullname" . }}-load-test-{{ randAlphaNum 5 | lower }}
+  labels:
+    app: load-test
+    {{- include "cloudbank.labels" . | nindent 4 }}
+spec:
+  template:
+    metadata:
+      labels:
+        app: load-test
+        {{- include "cloudbank.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+      - name: load-generator
+        image: "{{ .Values.loadTest.image }}:{{ .Values.loadTest.tag }}"
+        imagePullPolicy: IfNotPresent
+        command: ["python", "load-generator.py"] # Env vars drive configuration now
+        env:
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        - name: ACCOUNT_SERVICE_URL
+          value: "http://banking-gateway-istio"
+        - name: INGESTION_SERVICE_URL
+          value: "http://banking-gateway-istio"
+        - name: VALIDATION_SERVICE_URL
+          value: "http://banking-gateway-istio"
+        - name: FRONTEND_SERVICE_URL
+          value: "http://banking-gateway-istio"
+      restartPolicy: Never
+  backoffLimit: 1
+{{- end }}

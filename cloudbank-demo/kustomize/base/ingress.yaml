@@ -1,0 +1,44 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cloudbank-ingress
+  namespace: default
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: bank.cloudbank.com
+      http:
+        paths:
+          # API paths first (more specific)
+          # Account API
+          - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: account-service
+                port:
+                  number: 8081
+          # Validation API
+          - path: /api/validation
+            pathType: Prefix
+            backend:
+              service:
+                name: validation-service
+                port:
+                  number: 8082
+          # Transfer API
+          - path: /api/v1/transfers
+            pathType: Exact
+            backend:
+              service:
+                name: transfer-service
+                port:
+                  number: 8080
+          # Frontend - root path (must be last to catch everything else)
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: banking-frontend
+                port:
+                  number: 80

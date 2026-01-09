@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-generator
+  namespace: default
+spec:
+  template:
+    spec:
+      containers:
+        - name: load-generator
+          image: load-generator:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: ACCOUNT_SERVICE_URL
+              value: "http://account-service:8081"
+            - name: VALIDATION_SERVICE_URL
+              value: "http://validation-service:8082"
+      restartPolicy: Never
+  backoffLimit: 0

@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cloudbank.fullname" . }}-account
+  labels:
+    app: account-service
+    {{- include "cloudbank.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.services.account.replicaCount }}
+  selector:
+    matchLabels:
+      app: account-service
+      {{- include "cloudbank.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: account-service
+        {{- include "cloudbank.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: account-service
+      containers:
+        - name: account
+          image: "{{ .Values.services.account.image }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.services.account.port }}
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.services.account.resources | nindent 12 }}
+          env:
+            - name: DB_HOST
+              value: {{ .Values.database.host }}
+            - name: DB_USER
+              value: {{ .Values.database.user }}
+            - name: DB_PASSWORD
+              value: {{ .Values.database.password }}
+            - name: DB_NAME
+              value: {{ .Values.database.name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: account-service
+  labels:
+    app: account-service
+    {{- include "cloudbank.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.services.account.type }}
+  ports:
+    - port: {{ .Values.services.account.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app: account-service
+    {{- include "cloudbank.selectorLabels" . | nindent 4 }}
+---
+{{- if .Values.services.account.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: account-service-hpa
+  labels:
+    app: account-service
+    {{- include "cloudbank.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "cloudbank.fullname" . }}-account
+  minReplicas: {{ .Values.services.account.hpa.minReplicas }}
+  maxReplicas: {{ .Values.services.account.hpa.maxReplicas }}
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: {{ .Values.services.account.hpa.targetCPUUtilizationPercentage }}
+{{- end }}
