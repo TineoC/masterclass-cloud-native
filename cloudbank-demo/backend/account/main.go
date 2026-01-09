@@ -22,13 +22,14 @@ type User struct {
 }
 
 type Account struct {
-	ID       string  `json:"id"`
-	UserID   string  `json:"user_id"`
-	Type     string  `json:"type"` 
-	Currency string  `json:"currency"`
-	Balance  float64 `json:"balance"`
-	Active   bool    `json:"active"`
-	Iban     string  `json:"iban"`
+	ID        string  `json:"id"`
+	UserID    string  `json:"user_id"`
+	Type      string  `json:"type"` 
+	Currency  string  `json:"currency"`
+	Balance   float64 `json:"balance"`
+	Active    bool    `json:"active"`
+	Iban      string  `json:"iban"`
+	OwnerName string  `json:"owner_name,omitempty"`
 }
 
 type Beneficiary struct {
@@ -148,33 +149,38 @@ func createTables() {
 }
 
 func seedData() {
-	// Simple idempotency check
-	var count int
-	db.QueryRow("SELECT count(*) FROM users WHERE username='demo'").Scan(&count)
-	if count > 0 {
-		return
+	// Seed Users
+	_, err := db.Exec(`
+		INSERT INTO users (id, username, password) VALUES 
+		('user-123', 'demo-user', 'password'),
+		('user-456', 'Alice Smith', 'password'),
+		('user-789', 'Bob Jones', 'password')
+		ON CONFLICT (id) DO NOTHING;
+	`)
+	if err != nil {
+		log.Println("Error seeding users:", err)
 	}
 
-	// Create a demo user
-	db.Exec("INSERT INTO users (id, username, password) VALUES ($1, $2, $3)", "user-123", "demo", "password")
-	
-	// Seed Accounts with IBANs
-	// DO28CLBK...
-	iban1 := "DO28CLBK0001000100015000"
-	iban2 := "DO28CLBK0001000100011200"
+	// Seed Accounts for Demo User and others
+	_, err = db.Exec(`
+		INSERT INTO accounts (id, user_id, type, currency, balance, active, iban) VALUES 
+		('acc-123', 'user-123', 'checking', 'USD', 1000.00, true, 'US28CLBK0001000100011234'),
+		('acc-456', 'user-123', 'savings', 'USD', 5000.00, true, 'US28CLBK0001000100015678'),
+		('acc-789', 'user-123', 'checking', 'EUR', 2000.00, true, 'EU28CLBK0001000100019012'),
+		('acc-alice-usd', 'user-456', 'checking', 'USD', 1500.00, true, 'US28CLBK0001000100021234'),
+		('acc-alice-eur', 'user-456', 'savings', 'EUR', 3000.00, true, 'EU28CLBK0001000100025678'),
+		('acc-bob-usd', 'user-789', 'checking', 'USD', 2500.00, true, 'US28CLBK0001000100031234'),
+		('acc-bob-eur', 'user-789', 'savings', 'EUR', 4100.00, true, 'EU28CLBK0000000100035678')
+		ON CONFLICT (id) DO NOTHING;
+	`)
+	if err != nil {
+		log.Println("Error seeding accounts:", err)
+	}
 
-	db.Exec("INSERT INTO accounts (id, user_id, type, currency, balance, active, iban) VALUES ($1, $2, $3, $4, $5, $6, $7)", 
-		"acc-101", "user-123", "checking", "USD", 5000.00, true, iban1)
-	
-	db.Exec("INSERT INTO accounts (id, user_id, type, currency, balance, active, iban) VALUES ($1, $2, $3, $4, $5, $6, $7)", 
-		"acc-102", "user-123", "savings", "DOP", 25000.00, true, iban2) // Default DOP account
-	
-	// Create seed transaction for history
-	seedTx(db, "acc-101", "Opening Balance", 5000.00, "USD", "credit")
-	seedTx(db, "acc-102", "Opening Balance", 25000.00, "DOP", "credit")
-
-	// Seed Beneficiaries
-	db.Exec("INSERT INTO beneficiaries (id, user_id, name, account_number, currency, active) VALUES ($1, $2, $3, $4, $5, $6)", "ben-201", "user-123", "Alice Smith", "acc-456-alice", "USD", true)
+	// Seed Beneficiaries for User 1
+	// Add User 2 as a beneficiary for User 1 for easy testing
+	db.Exec("INSERT INTO beneficiaries (id, user_id, name, account_number, currency, active) VALUES ($1, $2, $3, $4, $5, $6)", 
+		"ben-202", "user-123", "Demo User 2 (Internal)", "US28CLBK0001000100031234", "USD", true)
 }
 
 func generateIBAN() string {
@@ -231,6 +237,38 @@ func accountsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == "GET" {
+		// New Discovery Mode
+		currency := r.URL.Query().Get("currency")
+		excludeUserID := r.URL.Query().Get("exclude_user_id")
+
+		if currency != "" && excludeUserID != "" {
+			// Global Account Discovery
+			query := `
+				SELECT a.id, a.user_id, a.type, a.currency, a.balance, a.active, COALESCE(a.iban, ''), u.username
+				FROM accounts a
+				JOIN users u ON a.user_id = u.id
+				WHERE a.currency = $1 AND a.user_id != $2 AND a.active = TRUE
+			`
+			rows, err := db.Query(query, currency, excludeUserID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			defer rows.Close()
+
+			var accounts []Account
+			for rows.Next() {
+				var a Account
+				// Note: Scan must match the query columns
+				if err := rows.Scan(&a.ID, &a.UserID, &a.Type, &a.Currency, &a.Balance, &a.Active, &a.Iban, &a.OwnerName); err != nil {
+					continue
+				}
+				accounts = append(accounts, a)
+			}
+			json.NewEncoder(w).Encode(accounts)
+			return
+		}
+
 		userID := r.URL.Query().Get("user_id")
 		accountID := r.URL.Query().Get("id")
 		if accountID != "" {
@@ -425,38 +463,80 @@ func transactionHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID := r.URL.Query().Get("user_id")
-	if userID == "" {
-		http.Error(w, "user_id required", 400)
-		return
-	}
-
-	// Fetch all transactions for all user's accounts
-	// Join or subquery needed? Let's just do a join.
-	query := `
-		SELECT t.id, t.account_id, t.description, t.amount, t.currency, t.date, t.type, t.status
-		FROM transactions t
-		JOIN accounts a ON t.account_id = a.id
-		WHERE a.user_id = $1
-		ORDER BY t.date DESC
-	`
-	rows, err := db.Query(query, userID)
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	defer rows.Close()
-
-	var txs []Transaction
-	for rows.Next() {
-		var t Transaction
-		if err := rows.Scan(&t.ID, &t.AccountID, &t.Description, &t.Amount, &t.Currency, &t.Date, &t.Type, &t.Status); err != nil {
-			log.Println("Error scanning tx:", err)
-			continue
+	if r.Method == "GET" {
+		userID := r.URL.Query().Get("user_id")
+		if userID == "" {
+			http.Error(w, "user_id required", 400)
+			return
 		}
-		txs = append(txs, t)
+
+		// Fetch all transactions for all user's accounts
+		query := `
+			SELECT t.id, t.account_id, t.description, t.amount, t.currency, t.date, t.type, t.status
+			FROM transactions t
+			JOIN accounts a ON t.account_id = a.id
+			WHERE a.user_id = $1
+			ORDER BY t.date DESC
+		`
+		rows, err := db.Query(query, userID)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		defer rows.Close()
+
+		var txs []Transaction
+		for rows.Next() {
+			var t Transaction
+			if err := rows.Scan(&t.ID, &t.AccountID, &t.Description, &t.Amount, &t.Currency, &t.Date, &t.Type, &t.Status); err != nil {
+				log.Println("Error scanning tx:", err)
+				continue
+			}
+			txs = append(txs, t)
+		}
+		json.NewEncoder(w).Encode(txs)
+	} else if r.Method == "POST" {
+		type TransactionRequest struct {
+			AccountID string  `json:"account_id"`
+			Amount    float64 `json:"amount"`
+		}
+		var req TransactionRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid JSON", 400)
+			return
+		}
+
+		// Resolve Account ID (Input could be ID or IBAN)
+		var resolvedID string
+		var currency string
+		err := db.QueryRow("SELECT id, currency FROM accounts WHERE id=$1 OR iban=$2", req.AccountID, req.AccountID).Scan(&resolvedID, &currency)
+		if err != nil {
+			log.Printf("Account not found for tx update: %s. Error: %v", req.AccountID, err)
+			http.Error(w, "Account not found", 404)
+			return
+		}
+
+		// Update Balance
+		_, err = db.Exec("UPDATE accounts SET balance = balance + $1 WHERE id = $2", req.Amount, resolvedID)
+		if err != nil {
+			log.Printf("Error updating balance: %v", err)
+			http.Error(w, err.Error(), 500)
+			return
+		}
+
+		desc := "Transfer Credit"
+		typeStr := "credit"
+		if req.Amount < 0 {
+			desc = "Transfer Debit"
+			typeStr = "debit"
+		}
+		seedTx(db, resolvedID, desc, req.Amount, currency, typeStr)
+
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	} else {
+		http.Error(w, "Method not allowed", 405)
 	}
-	json.NewEncoder(w).Encode(txs)
 }
 
 func currenciesHandler(w http.ResponseWriter, r *http.Request) {

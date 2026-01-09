@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: validation-service
-  namespace: default
+  namespace: ns-backend
   labels:
     app: validation-service
 spec:
@@ -16,20 +16,27 @@ spec:
         app: validation-service
     spec:
       containers:
-      - name: validation
-        image: validation-service:latest
-        imagePullPolicy: IfNotPresent
-        ports:
-        - containerPort: 8082
+        - name: validation
+          image: validation-service:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: 64Mi
+              cpu: "50m"
+            limits:
+              memory: 128Mi
+              cpu: "200m"
+          ports:
+            - containerPort: 8082
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: validation-service
-  namespace: default
+  namespace: ns-backend
 spec:
   selector:
     app: validation-service
   ports:
-  - port: 8082
-    targetPort: 8082
+    - port: 8082
+      targetPort: 8082

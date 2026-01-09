@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: account-service
-  namespace: default
+  namespace: ns-backend
   labels:
     app: account-service
 spec:
@@ -17,20 +17,73 @@ spec:
     spec:
       serviceAccountName: account-service
       containers:
-      - name: account
-        image: account-service:latest
-        imagePullPolicy: IfNotPresent
-        ports:
-        - containerPort: 8081
+        - name: account
+          image: account-service:hpa
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+          env:
+            - name: DB_HOST
+              value: "postgres.ns-infra.svc.cluster.local"
+            - name: DB_USER
+              value: "cloudbank"
+            - name: DB_PASSWORD
+              value: "password"
+            - name: DB_NAME
+              value: "cloudbank"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          readinessProbe:
+            httpGet:
+              path: /api/v1/accounts
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /api/v1/accounts
+              port: 8081
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: account-service
-  namespace: default
+  namespace: ns-backend
 spec:
+  type: LoadBalancer # Or NodePort/ClusterIP depending on access needs
   selector:
     app: account-service
   ports:
-  - port: 8081
-    targetPort: 8081
+    - port: 8081
+      targetPort: 8081
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: account-service-hpa
+  namespace: ns-backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: account-service
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
